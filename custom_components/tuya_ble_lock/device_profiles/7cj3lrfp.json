@@ -1,0 +1,79 @@
+{
+  "product_id": "7cj3lrfp",
+  "name": "Nedis Bluetooth Keybox",
+  "model": "BTHKB11BK",
+  "category": "jtmspro",
+  "entities": {
+    "lock": {
+      "unlock_dp": 71,
+      "behavior": "momentary"
+    },
+    "battery_sensor": {
+      "dp": [
+        8
+      ]
+    },
+    "volume_select": {
+      "dp": 31,
+      "dp_type": "enum",
+      "options": [
+        "mute",
+        "low",
+        "normal",
+        "high"
+      ]
+    }
+  },
+  "services": {},
+  "state_map": {
+    "8": {
+      "key": "battery_percent",
+      "parse": "int"
+    },
+    "520": {
+      "key": "battery_percent",
+      "parse": "int"
+    },
+    "9": {
+      "key": "battery_state",
+      "parse": "battery_state_enum"
+    },
+    "31": {
+      "key": "volume",
+      "parse": "raw_byte"
+    },
+    "47": {
+      "key": "motor_state",
+      "parse": "bool"
+    },
+    "13": {
+      "key": "password_event",
+      "parse": "int"
+    },
+    "14": {
+      "key": "dynamic_event",
+      "parse": "int"
+    },
+    "19": {
+      "key": "ble_event",
+      "parse": "int"
+    },
+    "21": {
+      "key": "alarm",
+      "parse": "raw_byte"
+    },
+    "40": {
+      "key": "door_state",
+      "parse": "raw_byte"
+    },
+    "44": {
+      "key": "rtc_state",
+      "parse": "bool"
+    },
+    "62": {
+      "key": "remote_event",
+      "parse": "int"
+    }
+  },
+  "protocol_version": 3
+}
