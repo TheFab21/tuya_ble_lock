@@ -171,7 +171,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     for mac, dev_data in device_store.devices.items():
         ble_device = bluetooth.async_ble_device_from_address(hass, mac, connectable=True)
         if not ble_device:
-            _LOGGER.debug("BLE device %s not available at startup, skipping", mac)
+            # Battery locks advertise rarely: wait for the first advertisement
+            # and reload the entry then, instead of dropping the device.
+            _LOGGER.info(
+                "Lock %s not seen by Bluetooth yet; it will be added when it advertises",
+                mac,
+            )
+            _async_reload_when_seen(hass, entry, mac)
             continue
 
         login_key = bytes.fromhex(dev_data.get("login_key", ""))
@@ -236,6 +242,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, platforms)
     return True
+
+
+@callback
+def _async_reload_when_seen(hass: HomeAssistant, entry: ConfigEntry, mac: str) -> None:
+    """Reload the hub entry once a known but missing lock is seen."""
+    unsub = None
+
+    @callback
+    def _seen(
+        service_info: bluetooth.BluetoothServiceInfoBleak,
+        change: bluetooth.BluetoothChange,
+    ) -> None:
+        nonlocal unsub
+        if unsub is None or not service_info.connectable:
+            return
+        unsub()
+        unsub = None
+        _LOGGER.info("Lock %s is now visible, reloading %s", mac, entry.title)
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    unsub = bluetooth.async_register_callback(
+        hass,
+        _seen,
+        BluetoothCallbackMatcher({ADDRESS: mac}),
+        bluetooth.BluetoothScanningMode.ACTIVE,
+    )
+
+    @callback
+    def _cancel() -> None:
+        nonlocal unsub
+        if unsub is not None:
+            unsub()
+            unsub = None
+
+    entry.async_on_unload(_cancel)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

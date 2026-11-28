@@ -82,6 +82,12 @@ class TuyaBLELockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             device_store = DeviceStore(self.hass)
             await device_store.async_load()
             if device_store.get_device(self._mac):
+                # Known lock that was not set up (e.g. not visible at startup):
+                # reload the hub so it gets picked up now.
+                runtime = getattr(entry, "runtime_data", None)
+                coordinators = getattr(runtime, "coordinators", {}) or {}
+                if self._mac.upper() not in coordinators:
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
                 return self.async_abort(reason="already_configured")
             # Hub exists — try auto-add using stored creds
             return await self._async_auto_add_device(entry, device_store)
