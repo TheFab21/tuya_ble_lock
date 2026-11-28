@@ -17,7 +17,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from . import nedis_unlock
-from .const import CONF_TUYA_COUNTRY, CONF_TUYA_EMAIL, CONF_TUYA_PASSWORD, CONF_TUYA_REGION
+from .const import (
+    CONF_TUYA_COUNTRY,
+    CONF_TUYA_EMAIL,
+    CONF_TUYA_PASSWORD,
+    CONF_TUYA_REGION,
+    SEC_SESSION_KEY,
+)
 from .device_profiles import parse_dp_value
 
 _LOGGER = logging.getLogger(__name__)
@@ -211,6 +217,45 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
             )
         _LOGGER.info("Nedis: DP71 action=%d confirmed by the lock", action)
         self.async_set_updated_data(self.state)
+
+    async def async_dp_exchange(
+        self,
+        dp_id: int,
+        payload: bytes,
+        is_final=None,
+        timeout: float = 10.0,
+    ) -> list[bytes]:
+        """Write a RAW DP and return every value the lock reports for it.
+
+        Collects reports until ``is_final(raw)`` is true for one of them
+        (or the first report when ``is_final`` is None), or until timeout.
+        """
+        if is_final is None:
+            is_final = lambda _raw: True  # noqa: E731
+        session = self._session
+        values: list[bytes] = []
+
+        def _take(frames: list[dict]) -> None:
+            for frame in frames:
+                for dp in session._extract_dps_from_frame(frame):
+                    if dp["id"] == dp_id:
+                        values.append(dp["raw"])
+
+        async with self._op_lock:
+            await self._async_ensure_connected()
+            cmd, data = session._build_dp_payload(dp_id, 0, payload)
+            frames = await session._send_recv(cmd, data, SEC_SESSION_KEY)
+            await session._handle_time_requests(frames)
+            session._dispatch_dp_reports(frames)
+            _take(frames)
+            deadline = time.monotonic() + timeout
+            while not any(is_final(v) for v in values) and time.monotonic() < deadline:
+                extra = await session._collect(timeout=min(2.0, max(0.2, deadline - time.monotonic())))
+                session._dispatch_dp_reports(extra)
+                _take(extra)
+            self._reset_idle_timer()
+        _LOGGER.debug("DP%d exchange: %d report(s)", dp_id, len(values))
+        return values
 
     def _reset_idle_timer(self) -> None:
         """Reset the idle disconnect timer. Call after every operation."""

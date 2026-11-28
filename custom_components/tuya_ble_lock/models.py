@@ -48,3 +48,5 @@ class TempPasswordRecord:
     effective_ts: int
     expiry_ts: int
     created_at: float
+    hw_id: int = -1
+    times: int = 0

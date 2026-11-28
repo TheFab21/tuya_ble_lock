@@ -101,7 +101,16 @@ class CredentialStore:
         return None
 
     # Temp passwords
-    async def async_add_temp_password(self, lock_entry_id, name, effective, expiry) -> TempPasswordRecord:
+    def get_temp_passwords_for_lock(self, lock_entry_id: str) -> List[TempPasswordRecord]:
+        return [
+            TempPasswordRecord(**p)
+            for p in self._data.get("temp_passwords", {}).values()
+            if p["lock_entry_id"] == lock_entry_id
+        ]
+
+    async def async_add_temp_password(
+        self, lock_entry_id, name, effective, expiry, hw_id: int = -1, times: int = 0,
+    ) -> TempPasswordRecord:
         pid = str(uuid.uuid4())
         rec = TempPasswordRecord(
             password_id=pid,
@@ -110,6 +119,8 @@ class CredentialStore:
             effective_ts=effective,
             expiry_ts=expiry,
             created_at=time.time(),
+            hw_id=hw_id,
+            times=times,
         )
         self._data["temp_passwords"][pid] = rec.__dict__
         await self.async_save()
