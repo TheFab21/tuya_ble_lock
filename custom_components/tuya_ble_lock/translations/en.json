@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "cloud_login": {
+        "title": "Tuya Cloud Credentials",
+        "description": "Enter your Tuya Smart or Smart Life app credentials. These are used to fetch encryption keys for your locks. All discovered locks will be added automatically.",
+        "data": {
+          "email": "Email",
+          "password": "Password",
+          "country_code": "Country code",
+          "region": "Cloud region"
+        }
+      },
+      "confirm_new_device": {
+        "title": "New Lock Found",
+        "description": "A new Tuya BLE lock was found: {name} ({mac}). This lock needs BLE pairing. Please pair it via the Tuya app first, then it will be added automatically on next discovery."
+      }
+    },
+    "error": {
+      "auth_key_failed": "Could not connect to Tuya cloud. Check your credentials, country code, and region."
+    },
+    "abort": {
+      "already_configured": "This lock is already configured.",
+      "single_instance_allowed": "A Tuya BLE Lock hub is already configured. New locks are added automatically via Bluetooth discovery.",
+      "device_added": "Lock added successfully. It will appear shortly.",
+      "missing_credentials": "Hub entry has no cloud credentials. Please reconfigure the integration.",
+      "cloud_fetch_failed": "Could not fetch device info from Tuya cloud. The lock may not be paired to your Tuya app account.",
+      "pairing_not_implemented": "BLE pairing for unbound devices is not yet supported in auto-add mode. Please pair the lock via the Tuya app first."
+    }
+  },
+  "entity": {
+    "lock": {
+      "lock": { "name": "Lock" }
+    },
+    "sensor": {
+      "battery": { "name": "Battery" },
+      "battery_state": { "name": "Battery state" },
+      "uuid": { "name": "UUID" },
+      "login_key": { "name": "Login key" },
+      "virtual_id": { "name": "Virtual ID" },
+      "auth_key": { "name": "Auth key" }
+    },
+    "switch": {
+      "auto_lock": { "name": "Auto-lock" },
+      "double_lock": { "name": "Double lock" },
+      "persistent_connection": { "name": "Persistent connection" }
+    },
+    "select": {
+      "volume": { "name": "Keypad sound" }
+    },
+    "number": {
+      "auto_lock_time": { "name": "Auto-lock delay" }
+    },
+    "button": {
+      "refresh": { "name": "Refresh status" }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  zip:
+    name: Attach zip to release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build zip
+        run: |
+          cd custom_components/tuya_ble_lock
+          zip -r "$GITHUB_WORKSPACE/tuya_ble_lock.zip" . -x "__pycache__/*"
+      - name: Upload zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" tuya_ble_lock.zip --clobber
