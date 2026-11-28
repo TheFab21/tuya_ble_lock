@@ -130,6 +130,7 @@ class TuyaBLELockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "auth_key": auth_key,
                 "product_id": product_id,
                 "name": name,
+                "ble_unlock_check": str(cloud_result.get("dps", {}).get("71") or ""),
             })
             _LOGGER.info("Auto-added device %s (%s) to hub", name, self._mac)
             # Reload entry to pick up new device
@@ -219,6 +220,7 @@ class TuyaBLELockConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "auth_key": auth_key,
                 "product_id": product_id,
                 "name": name,
+                "ble_unlock_check": str(cloud_result.get("dps", {}).get("71") or ""),
             })
 
         return await self._create_hub_entry()

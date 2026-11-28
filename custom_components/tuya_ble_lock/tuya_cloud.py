@@ -1,4 +1,4 @@
-﻿"""Async Tuya mobile API client for BLE auth key retrieval.
+"""Async Tuya mobile API client for BLE auth key retrieval.
 
 Adapted from tuya_mobile_api.py — rewritten from requests to aiohttp.
 """
@@ -213,8 +213,49 @@ class TuyaMobileAPIAsync:
                         "localKey": dev.get("localKey", ""),
                         "name": dev.get("name", ""),
                         "productId": dev.get("productId", ""),
+                        "dps": _device_dps(dev),
                     }
         return None
+
+
+def _device_dps(dev: dict) -> dict:
+    """Return the cached datapoint values of a device from a device list entry."""
+    dps = dev.get("dps")
+    if not isinstance(dps, dict):
+        dps = (dev.get("dataPointInfo") or {}).get("dps")
+    return dps if isinstance(dps, dict) else {}
+
+
+# Nedis BTHKB11BK: the BLE advertising address differs from the MAC known by
+# the Tuya cloud, so the cloud lookup needs an explicit mapping.
+_BLE_TO_CLOUD = {
+    "E28E3A54D426": ("DC:23:4D:18:DA:70", "xy6608796c6bb158"),
+}
+
+
+def cloud_identity(device_mac: str, device_uuid: str = "") -> tuple[str, str]:
+    """Map a BLE address to the (MAC, UUID) registered in the Tuya cloud."""
+    mapped = _BLE_TO_CLOUD.get(device_mac.replace(":", "").upper())
+    if mapped:
+        _LOGGER.info("Applying Nedis BLE/Cloud mapping")
+        return mapped
+    return device_mac, device_uuid
+
+
+async def async_fetch_device_dps(
+    hass: HomeAssistant, email: str, password: str,
+    country_code: str, region: str, device_mac: str,
+) -> dict:
+    """Login and return the cached datapoint values (``dps``) of a device."""
+    session = async_get_clientsession(hass)
+    client = TuyaMobileAPIAsync(session, region=region)
+    login_resp = await client.async_login(country_code, email, password)
+    if not login_resp.get("success"):
+        error = login_resp.get("errorMsg", login_resp.get("msg", "Login failed"))
+        raise Exception(f"Tuya login failed: {error}")
+    cloud_mac, _ = cloud_identity(device_mac)
+    info = await client.async_find_device_by_mac(cloud_mac) or {}
+    return info.get("dps", {})
 
 
 async def async_fetch_auth_key_only(
@@ -264,12 +305,7 @@ async def async_fetch_auth_key(
         error = login_resp.get("errorMsg", login_resp.get("msg", "Login failed"))
         raise Exception(f"Tuya login failed: {error}")
 
-    
-    # Nedis BTHKB11BK - BLE / Tuya Cloud mapping
-    if device_mac.replace(":", "").upper() == "E28E3A54D426":
-        device_mac = "DC:23:4D:18:DA:70"
-        device_uuid = "xy6608796c6bb158"
-        _LOGGER.info("Applying Nedis BLE/Cloud mapping")
+    device_mac, device_uuid = cloud_identity(device_mac, device_uuid)
 
     cloud_info: dict = {}
     resolved_uuid = device_uuid
@@ -309,4 +345,5 @@ async def async_fetch_auth_key(
         "device_id": cloud_info.get("devId", ""),
         "name": cloud_info.get("name", ""),
         "product_id": cloud_info.get("productId", ""),
+        "dps": cloud_info.get("dps", {}),
     }

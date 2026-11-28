@@ -13,7 +13,7 @@ spécifique du protocole de session Nedis (sécurité 14/15).
 
 | Entité | Nedis BTHKB11BK |
 |---|---|
-| Serrure (`lock`) | présente, **ouverture désactivée pour l'instant** (voir Limites) |
+| Serrure (`lock`) | ✅ ouverture via DP71 `ble_unlock_check` (**expérimental, à valider sur l'appareil**) ; état d'après le DP47 (moteur) |
 | Batterie | ✅ (DP 8) |
 | Volume du clavier (`select`) | ✅ mute / low / normal / high (DP 31) |
 | État porte, moteur, RTC, dernière alarme, derniers événements (code, BLE, distant) | ✅ capteurs |
@@ -37,19 +37,37 @@ Copier `custom_components/tuya_ble_lock` dans le dossier `config/custom_componen
    ```json
    {
      "local_key": "<localKey Tuya, 16 caractères>",
-     "sec_key": "<secKey Tuya, 16 caractères>"
+     "sec_key": "<secKey Tuya, 16 caractères>",
+     "ble_unlock_check": "<facultatif : statut cloud du DP71, en base64>"
    }
    ```
 3. *Paramètres → Appareils et services → Ajouter une intégration → Tuya BLE Lock*, puis saisir
    l'e-mail, le mot de passe, l'indicatif pays (ex. `33`) et la région (`eu`) du compte Tuya.
    Le coffre est ensuite détecté automatiquement via Bluetooth (adaptateur local ou proxy ESPHome).
 
+## Ouverture (DP71 `ble_unlock_check`)
+
+L'ouverture suit le format Tuya « Unlock and lock » (DP71, 19 octets) :
+`id central | id périphérique | nombre aléatoire (8) | action | horodatage | méthode | info`.
+Le nombre aléatoire est propre à chaque coffre (fixé lors de l'appairage avec l'application) ;
+le code générique `12345678` ne fonctionne pas. Il est repris de la dernière valeur DP71
+rapportée par le coffre, dans cet ordre :
+
+1. la valeur mémorisée par l'intégration (mise à jour à chaque rapport DP71 du coffre) ;
+2. `ble_unlock_check` dans `nedis_keys.json` ;
+3. le statut `dps["71"]` du coffre dans le cloud Tuya (lu avec le compte configuré).
+
+Si le cloud n'a aucune valeur DP71, ouvrez le coffre une fois depuis l'application Tuya.
+La réponse du coffre est vérifiée (identifiants inversés, même nombre aléatoire, code retour 0) ;
+en cas de refus, l'erreur indique la raison (`random number error`, `parameter error`…).
+
+`lock.lock` ne fait rien sur le Nedis : le coffre se reverrouille seul quelques secondes après l'ouverture.
+
 ## Limites actuelles
 
-- **Ouverture / fermeture non activée pour le Nedis** : la charge utile de déverrouillage propre à
-  cet appareil n'est pas encore validée ; `lock.unlock` renvoie volontairement une erreur.
-  Seule l'écriture du volume (DP 31) est autorisée afin de préserver l'appairage existant.
-- L'état verrouillé/déverrouillé du Nedis est affiché comme « inconnu » (polarité moteur non validée).
+- **Ouverture pas encore testée sur un vrai coffre** : à valider (activer les logs `debug` de
+  `custom_components.tuya_ble_lock` pour le premier essai).
+- Interprétation du DP47 supposée : `01` = pêne libéré (≈ 4 s), `00` = verrouillé.
 - La détection du Nedis repose sur une adresse BLE codée en dur (`E2:8E:3A:54:D4:26`) et sur une
   correspondance MAC/UUID cloud codée en dur dans `tuya_cloud.py` : un autre coffre Nedis
   nécessite d'adapter ces valeurs.
