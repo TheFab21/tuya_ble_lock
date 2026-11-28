@@ -1,0 +1,58 @@
+{
+  "config": {
+    "step": {
+      "cloud_login": {
+        "title": "Identifiants Tuya Cloud",
+        "description": "Saisissez les identifiants de votre application Tuya Smart ou Smart Life. Ils servent à récupérer les clés de chiffrement de vos serrures. Toutes les serrures découvertes seront ajoutées automatiquement.",
+        "data": {
+          "email": "E-mail",
+          "password": "Mot de passe",
+          "country_code": "Indicatif pays",
+          "region": "Région du cloud"
+        }
+      },
+      "confirm_new_device": {
+        "title": "Nouvelle serrure détectée",
+        "description": "Une nouvelle serrure Tuya BLE a été détectée : {name} ({mac}). Elle doit être appairée en Bluetooth. Appairez-la d'abord dans l'application Tuya ; elle sera ajoutée automatiquement à la prochaine détection."
+      }
+    },
+    "error": {
+      "auth_key_failed": "Connexion au cloud Tuya impossible. Vérifiez vos identifiants, l'indicatif pays et la région."
+    },
+    "abort": {
+      "already_configured": "Cette serrure est déjà configurée.",
+      "single_instance_allowed": "Un hub Tuya BLE Lock est déjà configuré. Les nouvelles serrures sont ajoutées automatiquement via la détection Bluetooth.",
+      "device_added": "Serrure ajoutée. Elle apparaîtra dans quelques instants.",
+      "missing_credentials": "Le hub n'a pas d'identifiants cloud. Reconfigurez l'intégration.",
+      "cloud_fetch_failed": "Impossible de récupérer les informations de l'appareil depuis le cloud Tuya. La serrure n'est peut-être pas associée à votre compte.",
+      "pairing_not_implemented": "L'appairage Bluetooth des appareils non associés n'est pas encore pris en charge. Appairez d'abord la serrure dans l'application Tuya."
+    }
+  },
+  "entity": {
+    "lock": {
+      "lock": { "name": "Serrure" }
+    },
+    "sensor": {
+      "battery": { "name": "Batterie" },
+      "battery_state": { "name": "État de la batterie" },
+      "uuid": { "name": "UUID" },
+      "login_key": { "name": "Clé de connexion" },
+      "virtual_id": { "name": "ID virtuel" },
+      "auth_key": { "name": "Clé d'authentification" }
+    },
+    "switch": {
+      "auto_lock": { "name": "Verrouillage automatique" },
+      "double_lock": { "name": "Double verrouillage" },
+      "persistent_connection": { "name": "Connexion persistante" }
+    },
+    "select": {
+      "volume": { "name": "Son du clavier" }
+    },
+    "number": {
+      "auto_lock_time": { "name": "Délai de verrouillage automatique" }
+    },
+    "button": {
+      "refresh": { "name": "Rafraîchir l'état" }
+    }
+  }
+}

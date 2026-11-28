@@ -1,15 +1,6 @@
 {
   "domain": "tuya_ble_lock",
-  "name": "Tuya BLE Lock",
-  "version": "0.1.0",
-  "codeowners": ["@TheFab21"],
-  "config_flow": true,
-  "documentation": "https://github.com/TheFab21/tuya_ble_lock",
-  "issue_tracker": "https://github.com/TheFab21/tuya_ble_lock/issues",
-  "iot_class": "local_push",
-  "integration_type": "hub",
-  "dependencies": ["bluetooth_adapters"],
-  "requirements": ["cryptography>=41.0.0", "bleak>=0.21.0", "bleak-retry-connector>=3.5.0"],
+  "name": "Tuya BLE Lock (Nedis keybox)",
   "bluetooth": [
     {
       "service_uuid": "0000fd50-0000-1000-8000-00805f9b34fb",
@@ -23,5 +14,22 @@
       "manufacturer_id": 2000,
       "connectable": true
     }
-  ]
+  ],
+  "codeowners": [
+    "@TheFab21"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "bluetooth_adapters"
+  ],
+  "documentation": "https://github.com/TheFab21/tuya_ble_lock",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/TheFab21/tuya_ble_lock/issues",
+  "requirements": [
+    "cryptography>=41.0.0",
+    "bleak>=0.21.0",
+    "bleak-retry-connector>=3.5.0"
+  ],
+  "version": "0.2.0"
 }

@@ -1,9 +1,12 @@
 # Tuya BLE Lock – coffre à clés Nedis
 
+[![Validate](https://github.com/TheFab21/tuya_ble_lock/actions/workflows/validate.yml/badge.svg)](https://github.com/TheFab21/tuya_ble_lock/actions/workflows/validate.yml)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+
 Intégration personnalisée Home Assistant pour piloter en Bluetooth (BLE, en local) les serrures
 Tuya, adaptée au **coffre à clés Nedis BTHKB11BK** (product id Tuya `7cj3lrfp`).
 
-Elle est dérivée de l'intégration `tuya_ble_lock` de @tkhadimullin, avec une prise en charge
+Elle est dérivée de l'intégration [`tuya_ble_lock`](https://github.com/tkhadimullin/tuya_ble_lock) de tkhadimullin (licence MIT), avec une prise en charge
 spécifique du protocole de session Nedis (sécurité 14/15).
 
 ## Fonctionnalités
@@ -56,3 +59,11 @@ Copier `custom_components/tuya_ble_lock` dans le dossier `config/custom_componen
 
 Voir `custom_components/tuya_ble_lock/services.yaml` (gestion des codes, empreintes, badges,
 mots de passe temporaires) – non pris en charge par le coffre Nedis.
+
+## Prérequis
+
+- Home Assistant 2024.6 ou plus récent, avec Bluetooth (adaptateur local ou proxy ESPHome).
+
+## Licence
+
+MIT – voir [LICENSE](LICENSE).
