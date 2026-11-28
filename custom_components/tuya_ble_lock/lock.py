@@ -62,7 +62,10 @@ class TuyaBLELock(TuyaBLELockEntity, LockEntity, RestoreEntity):
     @property
     def is_locked(self) -> bool | None:
         if self.coordinator.profile.get("product_id") == "7cj3lrfp":
-            return None  # Motor polarity and physical lock state are not validated.
+            # DP47 lock_motor_state: True while the latch is released (~4 s).
+            motor = self.coordinator.state.get("motor_state")
+            if motor is not None:
+                return not motor
         return self._is_locked
 
     @property

@@ -13,8 +13,11 @@ from typing import Any
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from . import nedis_unlock
+from .const import CONF_TUYA_COUNTRY, CONF_TUYA_EMAIL, CONF_TUYA_PASSWORD, CONF_TUYA_REGION
 from .device_profiles import parse_dp_value
 
 _LOGGER = logging.getLogger(__name__)
@@ -94,10 +97,16 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
     def _process_dp_reports(self, dps: list[dict]) -> None:
         """Update state from DP reports using profile's state_map."""
         _LOGGER.debug("Processing %d DPs: %s", len(dps),
-                        [(dp["id"], dp["raw"].hex()) for dp in dps])
+                        [(dp["id"], "<redacted>" if dp["id"] == 71 else dp["raw"].hex()) for dp in dps])
         state_map = self._profile.get("state_map", {})
         changed = False
         for dp in dps:
+            if (
+                self._session.is_nedis
+                and dp["id"] == nedis_unlock.DP_BLE_UNLOCK_CHECK
+                and len(dp["raw"]) >= nedis_unlock.DP71_LEN
+            ):
+                self._remember_unlock_check(dp["raw"])
             dp_id_str = str(dp["id"])
             mapping = state_map.get(dp_id_str)
             if not mapping:
@@ -112,6 +121,96 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
                 changed = True
         if changed:
             self.async_set_updated_data(self.state)
+
+    # ---------- DP71 ble_unlock_check (Nedis) ----------
+
+    def _remember_unlock_check(self, raw: bytes) -> None:
+        """Persist the latest DP71 report: it is the template for the next unlock."""
+        value = nedis_unlock.encode_check(raw[: nedis_unlock.DP71_LEN])
+        if self._device_data.get("ble_unlock_check") == value:
+            return
+        self._device_data["ble_unlock_check"] = value
+        _LOGGER.debug("DP71 template updated from lock report")
+        runtime = getattr(self._entry, "runtime_data", None)
+        if runtime is not None:
+            self.hass.async_create_task(runtime.device_store.async_save())
+
+    async def _async_get_unlock_check(self) -> bytes:
+        """Return the DP71 template: stored value, nedis_keys.json, then cloud."""
+        value = self._device_data.get("ble_unlock_check")
+        if not value:
+            try:
+                cfg = await self._session._nedis_config()
+                value = cfg.get("ble_unlock_check")
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.debug("nedis_keys.json has no usable ble_unlock_check: %s", exc)
+        if not value:
+            value = await self._async_fetch_unlock_check_from_cloud()
+        try:
+            check = nedis_unlock.decode_check(value)
+        except nedis_unlock.Dp71Error as exc:
+            raise HomeAssistantError(
+                f"Nedis: {exc}. Add \"ble_unlock_check\" (Tuya cloud status of DP71) "
+                "to nedis_keys.json, or open the box once from the Tuya app."
+            ) from exc
+        if self._device_data.get("ble_unlock_check") != nedis_unlock.encode_check(check):
+            self._remember_unlock_check(check)
+        return check
+
+    async def _async_fetch_unlock_check_from_cloud(self) -> str:
+        creds = self._entry.data
+        if not creds.get(CONF_TUYA_EMAIL) or not creds.get(CONF_TUYA_PASSWORD):
+            return ""
+        from .tuya_cloud import async_fetch_device_dps
+
+        try:
+            dps = await async_fetch_device_dps(
+                self.hass,
+                creds[CONF_TUYA_EMAIL],
+                creds[CONF_TUYA_PASSWORD],
+                creds.get(CONF_TUYA_COUNTRY, ""),
+                creds.get(CONF_TUYA_REGION, ""),
+                self._mac,
+            )
+        except Exception as exc:  # noqa: BLE001
+            _LOGGER.warning("Nedis: could not read DP71 from Tuya cloud: %s", exc)
+            return ""
+        value = dps.get(str(nedis_unlock.DP_BLE_UNLOCK_CHECK)) or ""
+        if not value:
+            _LOGGER.warning("Nedis: Tuya cloud has no DP71 (ble_unlock_check) value for %s", self._mac)
+        return str(value)
+
+    async def _async_nedis_dp71(self, action: int) -> None:
+        """Send a verified DP71 command and check the lock's return value."""
+        check = await self._async_get_unlock_check()
+        async with self._op_lock:
+            await self._async_ensure_connected()
+            request = nedis_unlock.build_request(check, action)
+            _LOGGER.debug("Nedis: sending DP71 action=%d (%d bytes)", action, len(request))
+            reply = await self._session.async_send_dp(
+                nedis_unlock.DP_BLE_UNLOCK_CHECK, 0, request,
+            )
+            if reply is None:
+                # The DP71 report can arrive after the motor cycle.
+                extra = await self._session._collect(timeout=5.0)
+                self._session._dispatch_dp_reports(extra)
+                for frame in extra:
+                    for dp in self._session._extract_dps_from_frame(frame):
+                        if dp["id"] == nedis_unlock.DP_BLE_UNLOCK_CHECK:
+                            reply = dp
+            self._reset_idle_timer()
+        if reply is None:
+            raise HomeAssistantError("Nedis: no DP71 confirmation received from the lock")
+        try:
+            code = nedis_unlock.parse_reply(reply["raw"], request)
+        except nedis_unlock.Dp71Error as exc:
+            raise HomeAssistantError(f"Nedis: {exc}") from exc
+        if code != 0:
+            raise HomeAssistantError(
+                f"Nedis: lock refused the command ({nedis_unlock.result_message(code)})"
+            )
+        _LOGGER.info("Nedis: DP71 action=%d confirmed by the lock", action)
+        self.async_set_updated_data(self.state)
 
     def _reset_idle_timer(self) -> None:
         """Reset the idle disconnect timer. Call after every operation."""
@@ -333,7 +432,9 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
 
     async def async_lock(self) -> None:
         if self._session.is_nedis:
-            raise UpdateFailed("Nedis: device-specific unlock data not yet verified")
+            # The key box relocks by itself a few seconds after opening.
+            _LOGGER.debug("Nedis: lock request ignored, the box relocks automatically")
+            return
         async with self._op_lock:
             await self._async_ensure_connected()
             unlock_dp = self._get_unlock_dp()
@@ -353,7 +454,8 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
 
     async def async_unlock(self) -> None:
         if self._session.is_nedis:
-            raise UpdateFailed("Nedis: device-specific unlock data not yet verified")
+            await self._async_nedis_dp71(nedis_unlock.ACTION_UNLOCK)
+            return
         async with self._op_lock:
             await self._async_ensure_connected()
             unlock_dp = self._get_unlock_dp()

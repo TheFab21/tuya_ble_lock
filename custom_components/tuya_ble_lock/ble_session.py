@@ -282,7 +282,7 @@ class TuyaBLELockSession:
             dps = self._extract_dps_from_frame(f)
             if dps:
                 _LOGGER.debug("Extracted DPs from cmd=0x%04x: %s",
-                                f["cmd"], [(d["id"], d["raw"].hex()) for d in dps])
+                                f["cmd"], [(d["id"], "<redacted>" if d["id"] == 71 else d["raw"].hex()) for d in dps])
             all_dps.extend(dps)
         if all_dps:
             self._dp_report_callback(all_dps)
@@ -595,8 +595,11 @@ class TuyaBLELockSession:
         V3 (service 1910): cmd=0x0002, KLV=[dp_id:1][type:1][len:1][val]
         V4 (service FD50): cmd=0x0027, KLV=[hdr:5][dp_id:1][type:1][len:2][val]
         """
-        if self.is_nedis and not (dp_id == 31 and dp_type == 4 and value in (b"\x00", b"\x01", b"\x02", b"\x03")):
-            raise RuntimeError("Nedis: only keypad volume DP31 writes are enabled")
+        if self.is_nedis and not (
+            (dp_id == 31 and dp_type == 4 and value in (b"\x00", b"\x01", b"\x02", b"\x03"))
+            or (dp_id == 71 and dp_type == 0 and len(value) == 19)
+        ):
+            raise RuntimeError("Nedis: only keypad volume DP31 and verified unlock DP71 writes are enabled")
         if self._protocol_version <= 3:
             return CMD_DP_WRITE_V3, ble_protocol.build_v3_dp(dp_id, dp_type, value)
         return CMD_DP_WRITE_V4, ble_protocol.build_v4_dp(dp_id, dp_type, value)
