@@ -1,6 +1,9 @@
 name: Release
 
 on:
+  push:
+    tags:
+      - "v*"
   release:
     types: [published]
 
@@ -8,16 +11,36 @@ permissions:
   contents: write
 
 jobs:
-  zip:
-    name: Attach zip to release
+  release:
+    name: Publish release with zip
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check manifest version matches tag
+        if: github.event_name == 'push'
+        run: |
+          version=$(python3 -c "import json;print(json.load(open('custom_components/tuya_ble_lock/manifest.json'))['version'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "manifest version v$version does not match tag $GITHUB_REF_NAME"
+            exit 1
+          fi
+
       - name: Build zip
         run: |
           cd custom_components/tuya_ble_lock
           zip -r "$GITHUB_WORKSPACE/tuya_ble_lock.zip" . -x "__pycache__/*"
-      - name: Upload zip
+
+      - name: Create release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" tuya_ble_lock.zip \
+            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag
+
+      - name: Attach zip to existing release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" tuya_ble_lock.zip --clobber
