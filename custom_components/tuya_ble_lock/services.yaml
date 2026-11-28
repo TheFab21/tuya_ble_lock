@@ -266,3 +266,10 @@ list_codes:
       default: true
       selector:
         boolean:
+    probe:
+      name: Diagnostic probe
+      description: Try several DP 54 request formats and return every raw answer (diagnostic).
+      required: false
+      default: false
+      selector:
+        boolean:

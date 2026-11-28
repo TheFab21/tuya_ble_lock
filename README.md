@@ -80,11 +80,11 @@ Services (Outils de développement → Actions) :
 
 | Service | Rôle | DP Tuya |
 |---|---|---|
-| `tuya_ble_lock.add_pin` | Ajouter un code permanent (6 à 10 chiffres) pour une personne | DP1 |
+| `tuya_ble_lock.add_pin` | Ajouter un code permanent (6 à 10 chiffres) pour une personne — ✅ validé sur BTHKB11BK | DP1 |
 | `tuya_ble_lock.delete_credential` | Supprimer un code (par personne, `credential_id`, ou `hw_id` pour un code créé dans l'app Tuya) | DP2 |
 | `tuya_ble_lock.create_temp_password` | Code temporaire : début/fin, nombre d'utilisations (0 = illimité, 1 = usage unique), jours et plage horaire facultatifs | DP51 |
 | `tuya_ble_lock.delete_temp_password` | Supprimer un code temporaire (`password_id` ou `hw_id`) | DP52 |
-| `tuya_ble_lock.list_codes` | Lister les codes et codes temporaires (avec réponse) | DP54 |
+| `tuya_ble_lock.list_codes` | Lister les codes et codes temporaires (avec réponse) ; `probe: true` teste plusieurs formats de lecture sur le coffre (diagnostic) | DP54 |
 
 Exemple de code temporaire valable en semaine de 8 h à 18 h :
 
