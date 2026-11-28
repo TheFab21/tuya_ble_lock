@@ -90,7 +90,18 @@ DELETE_TEMP_PASSWORD_SCHEMA = vol.Schema({
 LIST_CODES_SCHEMA = vol.Schema({
     vol.Required("device_id"): str,
     vol.Optional("read_lock", default=True): bool,
+    vol.Optional("probe", default=False): bool,
 })
+
+# DP54 request variants tried by list_codes(probe=true), to find the one a lock answers.
+SYNC_PROBES = {
+    "password": bytes([0x01]),
+    "password_temp": bytes([0x01, 0xF0]),
+    "all_types": bytes([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x09, 0x0A]),
+    "fingerprint_password_card": bytes([0x03, 0x01, 0x02]),
+    "temp_only": bytes([0xF0]),
+    "zero": bytes([0x00]),
+}
 
 
 def _is_std(coordinator, service_name: str) -> bool:
@@ -527,7 +538,22 @@ async def async_register_services(hass: HomeAssistant) -> None:
         ]
         result: dict = {"pin_codes": pins, "temporary_codes": temps}
         dp_sync = _get_service_dp(coordinator, "sync_codes")
-        if call.data.get("read_lock", True) and dp_sync is not None:
+        if call.data.get("probe") and dp_sync is not None:
+            probes = {}
+            for label, request in SYNC_PROBES.items():
+                try:
+                    values = await coordinator.async_dp_exchange(
+                        dp_sync, request, is_final=codes.sync_is_final, timeout=8.0,
+                    )
+                    probes[label] = {
+                        "request": request.hex(),
+                        "reports": [v.hex() for v in values],
+                    }
+                except Exception as exc:  # noqa: BLE001
+                    probes[label] = {"request": request.hex(), "error": str(exc)}
+            _LOGGER.info("DP54 probe for %s: %s", mac, probes)
+            result["lock_sync_probe"] = probes
+        elif call.data.get("read_lock", True) and dp_sync is not None:
             values = await coordinator.async_dp_exchange(
                 dp_sync,
                 codes.build_sync_request((codes.TYPE_PASSWORD, codes.TYPE_TEMP_PASSWORD)),
