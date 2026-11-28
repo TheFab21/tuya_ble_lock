@@ -598,8 +598,12 @@ class TuyaBLELockSession:
         if self.is_nedis and not (
             (dp_id == 31 and dp_type == 4 and value in (b"\x00", b"\x01", b"\x02", b"\x03"))
             or (dp_id == 71 and dp_type == 0 and len(value) == 19)
+            or (dp_id in (1, 2, 51, 52, 54) and dp_type == 0)
         ):
-            raise RuntimeError("Nedis: only keypad volume DP31 and verified unlock DP71 writes are enabled")
+            raise RuntimeError(
+                "Nedis: only volume (DP31), unlock (DP71) and code management "
+                "(DP1/2/51/52/54) writes are enabled"
+            )
         if self._protocol_version <= 3:
             return CMD_DP_WRITE_V3, ble_protocol.build_v3_dp(dp_id, dp_type, value)
         return CMD_DP_WRITE_V4, ble_protocol.build_v4_dp(dp_id, dp_type, value)

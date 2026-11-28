@@ -122,6 +122,24 @@ delete_credential:
       required: false
       selector:
         text:
+    hw_id:
+      name: Hardware ID (advanced)
+      description: Delete a PIN by its hardware ID on the lock, e.g. one created in the Tuya app (Tuya standard locks such as the Nedis key box).
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 254
+          mode: box
+    member_id:
+      name: Member ID (advanced)
+      description: Member that owns the PIN given by hardware ID (default 1).
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
 
 list_credentials:
   name: List credentials
@@ -137,7 +155,7 @@ list_credentials:
 create_temp_password:
   name: Create temporary password
   description: >
-    Create a time-limited temporary password on the lock (DP 51).
+    Create a time-limited temporary password on the lock (DP 51). Returns its password_id and hardware ID.
   fields:
     device_id:
       name: Lock device
@@ -165,3 +183,86 @@ create_temp_password:
       required: true
       selector:
         datetime:
+    times:
+      name: Number of uses
+      description: 0 = unlimited until the end time, 1 = single use, up to 254.
+      required: false
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 254
+          mode: box
+    weekdays:
+      name: Weekdays
+      description: Only valid on these days (weekly schedule). Leave empty for every day.
+      required: false
+      selector:
+        select:
+          multiple: true
+          options:
+            - mon
+            - tue
+            - wed
+            - thu
+            - fri
+            - sat
+            - sun
+    daily_start:
+      name: Daily start time
+      description: With weekdays, start of the daily time window (HH:MM).
+      required: false
+      selector:
+        time:
+    daily_end:
+      name: Daily end time
+      description: With weekdays, end of the daily time window (HH:MM).
+      required: false
+      selector:
+        time:
+
+delete_temp_password:
+  name: Delete temporary password
+  description: Delete a temporary password from the lock (DP 52).
+  fields:
+    device_id:
+      name: Lock device
+      required: true
+      selector:
+        device:
+          integration: tuya_ble_lock
+    password_id:
+      name: Password ID
+      description: ID returned by create_temp_password or list_codes.
+      required: false
+      selector:
+        text:
+    hw_id:
+      name: Hardware ID (advanced)
+      description: Hardware ID of the temporary password on the lock.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 254
+          mode: box
+
+list_codes:
+  name: List codes
+  description: >
+    List the PIN codes and temporary codes of a lock. Returns the codes created
+    from Home Assistant and, if supported, the raw list reported by the lock (DP 54).
+  fields:
+    device_id:
+      name: Lock device
+      required: true
+      selector:
+        device:
+          integration: tuya_ble_lock
+    read_lock:
+      name: Read from lock
+      description: Also ask the lock for its list of codes over Bluetooth.
+      required: false
+      default: true
+      selector:
+        boolean:

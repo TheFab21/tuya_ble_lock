@@ -72,11 +72,43 @@ en cas de refus, l'erreur indique la raison (`random number error`, `parameter e
   correspondance MAC/UUID cloud codée en dur dans `tuya_cloud.py` : un autre coffre Nedis
   nécessite d'adapter ces valeurs.
 - Le premier appairage BLE d'un coffre non lié au cloud n'est pas supporté.
+- Gestion des codes : formats Tuya standard, **pas encore testés sur le coffre** ; le décodage de la liste lue sur le coffre (DP54) est à confirmer.
 
-## Services
+## Codes du clavier (Nedis)
 
-Voir `custom_components/tuya_ble_lock/services.yaml` (gestion des codes, empreintes, badges,
-mots de passe temporaires) – non pris en charge par le coffre Nedis.
+Services (Outils de développement → Actions) :
+
+| Service | Rôle | DP Tuya |
+|---|---|---|
+| `tuya_ble_lock.add_pin` | Ajouter un code permanent (6 à 10 chiffres) pour une personne | DP1 |
+| `tuya_ble_lock.delete_credential` | Supprimer un code (par personne, `credential_id`, ou `hw_id` pour un code créé dans l'app Tuya) | DP2 |
+| `tuya_ble_lock.create_temp_password` | Code temporaire : début/fin, nombre d'utilisations (0 = illimité, 1 = usage unique), jours et plage horaire facultatifs | DP51 |
+| `tuya_ble_lock.delete_temp_password` | Supprimer un code temporaire (`password_id` ou `hw_id`) | DP52 |
+| `tuya_ble_lock.list_codes` | Lister les codes et codes temporaires (avec réponse) | DP54 |
+
+Exemple de code temporaire valable en semaine de 8 h à 18 h :
+
+```yaml
+action: tuya_ble_lock.create_temp_password
+data:
+  device_id: <id de l'appareil>
+  name: Femme de ménage
+  pin_code: "482913"
+  effective_time: "2026-12-01 00:00:00"
+  expiry_time: "2026-12-31 23:59:00"
+  weekdays: [mon, tue, wed, thu, fri]
+  daily_start: "08:00"
+  daily_end: "18:00"
+```
+
+`list_codes` renvoie les codes créés depuis Home Assistant (nom, personne, `hw_id`, période)
+et, avec `read_lock: true`, la liste brute renvoyée par le coffre (`lock_sync`, DP54). Les codes
+créés dans l'application Tuya n'ont pas de nom côté Home Assistant ; ils n'apparaissent que dans
+`lock_sync`, dont le décodage reste à confirmer sur le coffre.
+
+## Autres services
+
+Voir `custom_components/tuya_ble_lock/services.yaml` (empreintes et badges pour les autres serrures).
 
 ## Prérequis
 

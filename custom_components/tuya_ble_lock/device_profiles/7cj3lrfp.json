@@ -24,7 +24,26 @@
       ]
     }
   },
-  "services": {},
+  "services": {
+    "add_pin": {
+      "dp": 1,
+      "format": "tuya_std"
+    },
+    "delete_credential": {
+      "dp": 2,
+      "format": "tuya_std"
+    },
+    "create_temp_password": {
+      "dp": 51,
+      "format": "tuya_std"
+    },
+    "delete_temp_password": {
+      "dp": 52
+    },
+    "sync_codes": {
+      "dp": 54
+    }
+  },
   "state_map": {
     "8": {
       "key": "battery_percent",
