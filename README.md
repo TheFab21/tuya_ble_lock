@@ -102,9 +102,10 @@ data:
 ```
 
 `list_codes` renvoie les codes créés depuis Home Assistant (nom, personne, `hw_id`, période)
-et, avec `read_lock: true`, la liste brute renvoyée par le coffre (`lock_sync`, DP54). Les codes
-créés dans l'application Tuya n'ont pas de nom côté Home Assistant ; ils n'apparaissent que dans
-`lock_sync`, dont le décodage reste à confirmer sur le coffre.
+et, avec `read_lock: true`, la liste lue sur le coffre (`lock_codes`) : type, emplacement
+(`hw_id`) et membre de chaque code, y compris ceux créés dans l'application Tuya ou au clavier
+(`created_in: tuya_app_or_keypad`). Le coffre ne renvoie pas les codes temporaires : seuls ceux
+créés depuis Home Assistant sont listés.
 
 ## Autres services
 

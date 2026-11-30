@@ -554,13 +554,22 @@ async def async_register_services(hass: HomeAssistant) -> None:
             _LOGGER.info("DP54 probe for %s: %s", mac, probes)
             result["lock_sync_probe"] = probes
         elif call.data.get("read_lock", True) and dp_sync is not None:
+            # The Nedis answers only when asked for PINs alone (request "01").
             values = await coordinator.async_dp_exchange(
                 dp_sync,
-                codes.build_sync_request((codes.TYPE_PASSWORD, codes.TYPE_TEMP_PASSWORD)),
+                codes.build_sync_request((codes.TYPE_PASSWORD,)),
                 is_final=codes.sync_is_final,
                 timeout=10.0,
             )
             sync = codes.parse_sync(values)
+            names = {(p["hw_id"], p["member_id"]): p for p in pins}
+            lock_codes = []
+            for entry in codes.decode_sync_entries(sync.packets):
+                known = names.get((entry["hw_id"], entry["member_id"]))
+                entry["name"] = known["name"] if known else None
+                entry["created_in"] = "home_assistant" if known else "tuya_app_or_keypad"
+                lock_codes.append(entry)
+            result["lock_codes"] = lock_codes
             result["lock_sync"] = {
                 "finished": sync.finished,
                 "packets": [p.hex() for p in sync.packets],

@@ -74,3 +74,13 @@ def test_sync():
     r = c.parse_sync(values)
     assert r.finished and r.total_packets == 2 and r.packets == [b"\xaa\xbb", b"\xcc"]
     assert c.build_sync_request((0x01, 0xF0)) == b"\x01\xf0"
+
+
+def test_decode_sync_nedis_capture():
+    # Real answer of a Nedis BTHKB11BK to request "01" (two PINs, slots 1 and 2).
+    sync = c.parse_sync([bytes.fromhex("0000000101010101010102010201"), bytes.fromhex("0101")])
+    assert sync.finished and sync.total_packets == 1
+    entries = c.decode_sync_entries(sync.packets)
+    assert [(e["type"], e["hw_id"], e["member_id"]) for e in entries] == [
+        ("pin", 1, 1), ("pin", 2, 1),
+    ]
