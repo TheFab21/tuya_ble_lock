@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import logging
 import random
 import struct
@@ -19,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from . import nedis_unlock
 from .const import (
+    DOMAIN,
     CONF_TUYA_COUNTRY,
     CONF_TUYA_EMAIL,
     CONF_TUYA_PASSWORD,
@@ -28,6 +30,16 @@ from .const import (
 from .device_profiles import parse_dp_value
 
 _LOGGER = logging.getLogger(__name__)
+
+# DPs the lock reports with a timestamp (0x8003) when something happens.
+EVENT_DPS = {
+    13: "code",            # unlock_password: hardware ID of the PIN
+    14: "dynamic_code",    # unlock_dynamic
+    19: "bluetooth",       # unlock_ble: Bluetooth user ID
+    21: "alarm",           # alarm_lock
+    55: "temporary_code",  # unlock_temporary: hardware ID of the temporary code
+    62: "remote",          # unlock_phone_remote
+}
 
 # Check code — SYD8811 does NOT validate, H8 Pro rejects all-zeros.
 DEFAULT_CHECK_CODE = b"12345678"
@@ -77,6 +89,9 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
 
         # Last time the latch was released (DP47 motor state -> true).
         self.last_opened = None
+        # Last timestamped event reported by the lock (unlock method, code...).
+        self.last_event: dict | None = None
+        self._seen_events: deque = deque(maxlen=50)
 
         # Build state dict from profile's state_map
         self.state: dict[str, Any] = {}
@@ -111,6 +126,9 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
         state_map = self._profile.get("state_map", {})
         changed = False
         for dp in dps:
+            if dp.get("ts") is not None and dp["id"] in EVENT_DPS:
+                self._handle_lock_event(dp)
+                changed = True
             if (
                 self._session.is_nedis
                 and dp["id"] == nedis_unlock.DP_BLE_UNLOCK_CHECK
@@ -133,6 +151,41 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
                 changed = True
         if changed:
             self.async_set_updated_data(self.state)
+
+    # ---------- timestamped lock events (0x8003) ----------
+
+    def _handle_lock_event(self, dp: dict) -> None:
+        """Record an unlock/alarm event reported with its own timestamp."""
+        key = (dp["id"], bytes(dp["raw"]), dp["ts"])
+        if key in self._seen_events:
+            return  # the lock may resend an event it considers unacknowledged
+        self._seen_events.append(key)
+        method = EVENT_DPS[dp["id"]]
+        value = int.from_bytes(dp["raw"], "big") if dp["raw"] else None
+        when = dt_util.utc_from_timestamp(dp["ts"])
+        name = None
+        store = self.hass.data.get(DOMAIN, {}).get("credential_store")
+        if store is not None and value is not None:
+            if method == "code":
+                name = next((c.name for c in store.get_credentials_for_lock(self._mac)
+                             if c.hw_id == value), None)
+            elif method == "temporary_code":
+                name = next((t.name for t in store.get_temp_passwords_for_lock(self._mac)
+                             if t.hw_id == value), None)
+        event = {
+            "method": method,
+            "dp": dp["id"],
+            "value": value,
+            "name": name,
+            "time": when.isoformat(),
+        }
+        _LOGGER.info("Lock event from %s: %s", self._mac, event)
+        if method != "alarm" and (self.last_opened is None or when > self.last_opened):
+            self.last_opened = when
+        self.last_event = event
+        self.hass.bus.async_fire(
+            f"{DOMAIN}_event", {"mac": self._mac, "device_name": self._device_name, **event},
+        )
 
     # ---------- DP71 ble_unlock_check (Nedis) ----------
 

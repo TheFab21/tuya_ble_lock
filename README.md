@@ -74,6 +74,29 @@ en cas de refus, l'erreur indique la raison (`random number error`, `parameter e
 - Le premier appairage BLE d'un coffre non lié au cloud n'est pas supporté.
 - Gestion des codes : formats Tuya standard, **pas encore testés sur le coffre** ; le décodage de la liste lue sur le coffre (DP54) est à confirmer.
 
+## Événements du coffre (journal)
+
+Le coffre envoie chaque ouverture avec son heure réelle (trames `0x8003`) : code (DP13),
+Bluetooth (DP19), code temporaire (DP55)… quand Home Assistant y est connecté
+(« Persistent connection » activé).
+
+- Capteur **Last unlock** : méthode et code utilisés (nom si le code a été créé depuis
+  Home Assistant, sinon `#<hw_id>`), avec l'heure en attribut `time`.
+- Capteur **Last opened** : heure de la dernière ouverture.
+- Événement Home Assistant **`tuya_ble_lock_event`** pour les automatisations :
+
+```yaml
+trigger:
+  - trigger: event
+    event_type: tuya_ble_lock_event
+    event_data:
+      method: code
+action:
+  - action: notify.mobile_app_telephone
+    data:
+      message: "Coffre ouvert avec {{ trigger.event.data.name or ('code #' ~ trigger.event.data.value) }} à {{ trigger.event.data.time }}"
+```
+
 ## Codes du clavier (Nedis)
 
 Services (Outils de développement → Actions) :

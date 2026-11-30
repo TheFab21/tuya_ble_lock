@@ -34,6 +34,7 @@ from .const import (
     CMD_TIME_V1,
     CMD_TIME_V2,
     CMD_RECV_DP,
+    CMD_RECV_DP_TIME,
     CMD_DP_REPORT_V4,
     SEC_NONE,
     SEC_AUTH_KEY,
@@ -283,6 +284,11 @@ class TuyaBLELockSession:
             return parse_dp_report(f["data"])
         if f["cmd"] == CMD_RECV_DP:
             return parse_dp_report_v3(f["data"])
+        if f["cmd"] == CMD_RECV_DP_TIME:
+            ts, dps = ble_protocol.parse_dp_report_time(f["data"])
+            for dp in dps:
+                dp["ts"] = ts
+            return dps
         return []
 
     def _dispatch_dp_reports(self, frames: list[dict]) -> None:
