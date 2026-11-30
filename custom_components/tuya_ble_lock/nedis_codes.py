@@ -184,5 +184,49 @@ def parse_sync(values: list[bytes]) -> SyncResult:
     return result
 
 
+SYNC_ENTRY_LEN = 5
+
+TYPE_NAMES = {
+    0x01: "pin", 0x02: "card", 0x03: "fingerprint", 0x04: "face",
+    0x05: "palm", 0x06: "finger_vein", 0x09: "iris", 0x0A: "phone_key",
+}
+
+
+def _split_entries(data: bytes) -> list[bytes]:
+    """Split sync data into 5-byte entries.
+
+    Observed on the Nedis BTHKB11BK: entries are prefixed by their index
+    (``00 <5 bytes> 01 <5 bytes> ...``). Fall back to plain 5-byte entries.
+    """
+    step = SYNC_ENTRY_LEN + 1
+    if data and len(data) % step == 0 and all(
+        data[i * step] == i for i in range(len(data) // step)
+    ):
+        return [data[i * step + 1:(i + 1) * step] for i in range(len(data) // step)]
+    return [
+        data[i:i + SYNC_ENTRY_LEN]
+        for i in range(0, len(data) - SYNC_ENTRY_LEN + 1, SYNC_ENTRY_LEN)
+    ]
+
+
+def decode_sync_entries(packets: list[bytes]) -> list[dict]:
+    """Decode DP 54 sync data into unlock methods.
+
+    Each entry is ``type | hw_id | member_id | ? | ?`` (e.g. ``01 02 01 02 01``
+    for a PIN in slot 2 of member 1). The last two bytes are not documented
+    by Tuya and are returned in ``raw``.
+    """
+    entries: list[dict] = []
+    for data in packets:
+        for e in _split_entries(data):
+            entries.append({
+                "type": TYPE_NAMES.get(e[0], f"0x{e[0]:02x}"),
+                "hw_id": e[1],
+                "member_id": e[2],
+                "raw": e.hex(),
+            })
+    return entries
+
+
 def sync_is_final(raw: bytes) -> bool:
     return bool(raw) and raw[0] == 0x01
