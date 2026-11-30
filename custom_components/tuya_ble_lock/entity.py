@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
+
+
+_SUPPORTS_VIA_DEVICE_ID = "via_device_id" in getattr(DeviceInfo, "__annotations__", {})
 
 
 class TuyaBLELockEntity(CoordinatorEntity):
@@ -23,14 +27,22 @@ class TuyaBLELockEntity(CoordinatorEntity):
         profile = self.coordinator.profile
         if profile:
             model = profile.get("model", model)
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._mac)},
-            name=self.coordinator.device_name,
-            manufacturer="Tuya",
-            model=model,
-            connections={(CONNECTION_BLUETOOTH, self._mac)},
-            via_device=(DOMAIN, self._entry.entry_id),
-        )
+        kwargs = {
+            "identifiers": {(DOMAIN, self._mac)},
+            "name": self.coordinator.device_name,
+            "manufacturer": "Tuya",
+            "model": model,
+            "connections": {(CONNECTION_BLUETOOTH, self._mac)},
+        }
+        hub_identifier = (DOMAIN, self._entry.entry_id)
+        if _SUPPORTS_VIA_DEVICE_ID:
+            # Recent Home Assistant: link by registry id (via_device is deprecated).
+            hub = dr.async_get(self.hass).async_get_device(identifiers={hub_identifier})
+            if hub is not None:
+                kwargs["via_device_id"] = hub.id
+        else:
+            kwargs["via_device"] = hub_identifier
+        return DeviceInfo(**kwargs)
 
     @property
     def available(self) -> bool:
