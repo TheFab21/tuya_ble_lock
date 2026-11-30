@@ -97,6 +97,19 @@ action:
       message: "Coffre ouvert avec {{ trigger.event.data.name or ('code #' ~ trigger.event.data.value) }} à {{ trigger.event.data.time }}"
 ```
 
+### Historique du coffre (option « Read lock history »)
+
+Comme le firmware de référence des serrures Tuya (`tuya_ble_lock_sdk`), le coffre **garde chaque
+événement en mémoire jusqu'à ce qu'on en accuse réception**, puis l'efface et envoie le suivant.
+La lecture de l'historique se demande en écrivant le DP69.
+
+| Interrupteur « Read lock history » | Home Assistant voit | Journal de l'application Tuya |
+|---|---|---|
+| **Off** (par défaut) | les ouvertures faites pendant qu'il est connecté | complet |
+| **On** | tout l'historique, y compris pendant les déconnexions, avec l'heure réelle (DP69 + accusés de réception à chaque connexion) | perd les événements lus par Home Assistant |
+
+Chaque événement récupéré déclenche un `tuya_ble_lock_event`.
+
 ## Codes du clavier (Nedis)
 
 Services (Outils de développement → Actions) :
