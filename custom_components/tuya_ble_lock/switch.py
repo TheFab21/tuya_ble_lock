@@ -17,6 +17,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         profile = coordinator.profile or {}
         entities_cfg = profile.get("entities", {})
         entities.append(TuyaBLEPersistentConnectionSwitch(coordinator, entry))
+        if profile.get("product_id") == "7cj3lrfp":
+            entities.append(TuyaBLEReadHistorySwitch(coordinator, entry))
         if "double_lock_switch" in entities_cfg:
             entities.append(TuyaBLEDoubleLockSwitch(coordinator, entry))
         if "passage_mode_switch" in entities_cfg:
@@ -124,4 +126,41 @@ class TuyaBLEPersistentConnectionSwitch(TuyaBLELockEntity, SwitchEntity, Restore
 
     async def async_turn_off(self, **kwargs) -> None:
         await self.coordinator.async_set_persistent_connection(False)
+        self.async_write_ha_state()
+
+
+class TuyaBLEReadHistorySwitch(TuyaBLELockEntity, SwitchEntity, RestoreEntity):
+    """Read the lock's stored events and acknowledge them.
+
+    On: at each connection Home Assistant requests the lock history (DP69)
+    and acknowledges every event, so it also gets unlocks that happened
+    while disconnected. Acknowledged events are deleted by the lock and no
+    longer appear in the Tuya app log. Off (default): events are only read
+    live and left for the Tuya app.
+    """
+
+    _attr_name = "Read lock history"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:history"
+
+    @property
+    def unique_id(self):
+        return f"{self._mac}_read_history"
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.read_history
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last and last.state == "on":
+            await self.coordinator.async_set_read_history(True)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self.coordinator.async_set_read_history(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self.coordinator.async_set_read_history(False)
         self.async_write_ha_state()

@@ -93,6 +93,9 @@ class TuyaBLELockSession:
         self._lock = asyncio.Lock()
         self._connect_lock = asyncio.Lock()
         self._dp_report_callback: Callable[[list[dict]], None] | None = None
+        # When True, timestamped events (0x8003) are acknowledged, which makes
+        # the lock delete them (they will no longer reach the Tuya app).
+        self.ack_time_reports = False
         self._write_uuid: str = WRITE_UUID
         self._notify_uuid: str = NOTIFY_UUID
 
@@ -235,6 +238,11 @@ class TuyaBLELockSession:
         """Respond to device time sync requests."""
         for f in frames:
             cmd = f["cmd"]
+            if cmd == CMD_RECV_DP_TIME and self.ack_time_reports:
+                # Acknowledge a stored lock event: the lock then deletes it and
+                # sends the next one (Tuya lock SDK lock_offline_evt_report).
+                await self._send_encrypted(cmd, b"\x00", SEC_SESSION_KEY, ack_sn=f["sn"])
+                continue
             if cmd not in (CMD_TIME_V1, CMD_TIME_V2):
                 continue
             # Use the time zone configured in Home Assistant (with DST), not the
@@ -616,11 +624,11 @@ class TuyaBLELockSession:
         if self.is_nedis and not (
             (dp_id == 31 and dp_type == 4 and value in (b"\x00", b"\x01", b"\x02", b"\x03"))
             or (dp_id == 71 and dp_type == 0 and len(value) == 19)
-            or (dp_id in (1, 2, 51, 52, 54) and dp_type == 0)
+            or (dp_id in (1, 2, 51, 52, 54, 69) and dp_type == 0)
         ):
             raise RuntimeError(
-                "Nedis: only volume (DP31), unlock (DP71) and code management "
-                "(DP1/2/51/52/54) writes are enabled"
+                "Nedis: only volume (DP31), unlock (DP71), code management "
+                "(DP1/2/51/52/54) and history (DP69) writes are enabled"
             )
         if self._protocol_version <= 3:
             return CMD_DP_WRITE_V3, ble_protocol.build_v3_dp(dp_id, dp_type, value)

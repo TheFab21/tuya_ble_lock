@@ -26,6 +26,7 @@ from .const import (
     CONF_TUYA_PASSWORD,
     CONF_TUYA_REGION,
     SEC_SESSION_KEY,
+    CMD_RECV_DP_TIME,
 )
 from .device_profiles import parse_dp_value
 
@@ -91,7 +92,10 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
         self.last_opened = None
         # Last timestamped event reported by the lock (unlock method, code...).
         self.last_event: dict | None = None
-        self._seen_events: deque = deque(maxlen=50)
+        self._seen_events: deque = deque(maxlen=200)
+        # Read the lock's stored history (DP69) and acknowledge events.
+        self._read_history = False
+        self._history_task: asyncio.Task | None = None
 
         # Build state dict from profile's state_map
         self.state: dict[str, Any] = {}
@@ -182,7 +186,9 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
         _LOGGER.info("Lock event from %s: %s", self._mac, event)
         if method != "alarm" and (self.last_opened is None or when > self.last_opened):
             self.last_opened = when
-        self.last_event = event
+        # History is replayed oldest first: keep the most recent as last_event.
+        if self.last_event is None or event["time"] >= self.last_event["time"]:
+            self.last_event = event
         self.hass.bus.async_fire(
             f"{DOMAIN}_event", {"mac": self._mac, "device_name": self._device_name, **event},
         )
@@ -357,6 +363,7 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
                     if raw:
                         from .ble_protocol import parse_frames
                         frames = parse_frames(self._session._keys, raw)
+                        await self._session._handle_time_requests(frames)
                         if frames:
                             _LOGGER.debug("Listener: %d frames from %d notifications",
                                             len(frames), len(raw))
@@ -476,6 +483,7 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
                 if not await self._session.async_connect_single_attempt():
                     _LOGGER.debug("One-shot status: lock not responding, skipping")
                     return
+                self._schedule_history_fetch()
                 await self._fetch_status()
                 self._reset_idle_timer()
             except Exception as exc:
@@ -508,6 +516,64 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
             if not await self._session.async_connect():
                 self._last_connect_failure = time.monotonic()
                 raise UpdateFailed("BLE connection to lock failed")
+            self._schedule_history_fetch()
+
+    # ---------- lock history (DP69 + acknowledged 0x8003 events) ----------
+
+    @property
+    def read_history(self) -> bool:
+        return self._read_history
+
+    async def async_set_read_history(self, enabled: bool) -> None:
+        self._read_history = enabled
+        self._session.ack_time_reports = enabled
+        if enabled and self._session.is_connected:
+            self._schedule_history_fetch()
+
+    def _schedule_history_fetch(self) -> None:
+        if not self._read_history or self._stopping:
+            return
+        if self._history_task and not self._history_task.done():
+            return
+        self._history_task = self._entry.async_create_background_task(
+            self.hass, self.async_fetch_history(), f"tuya_ble_lock_history_{self._mac}",
+        )
+
+    async def async_fetch_history(self) -> int:
+        """Ask the lock for its stored events and acknowledge them one by one.
+
+        Acknowledged events are deleted by the lock, so they no longer reach
+        the Tuya app. Returns the number of events received.
+        """
+        session = self._session
+        received = 0
+        async with self._op_lock:
+            if not session.is_connected:
+                return 0
+            session.ack_time_reports = True
+            try:
+                cmd, data = session._build_dp_payload(69, 0, b"\x00")
+                frames = await session._send_recv(cmd, data, SEC_SESSION_KEY, wait=3.0)
+                await session._handle_time_requests(frames)
+                session._dispatch_dp_reports(frames)
+                received += sum(1 for f in frames if f["cmd"] == CMD_RECV_DP_TIME)
+                # The lock sends the next event after each acknowledgement;
+                # stop when nothing new arrives for a few seconds.
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline:
+                    extra = await session._collect(timeout=3.0)
+                    session._dispatch_dp_reports(extra)
+                    count = sum(1 for f in extra if f["cmd"] == CMD_RECV_DP_TIME)
+                    received += count
+                    if count == 0:
+                        break
+            except Exception as exc:  # noqa: BLE001
+                _LOGGER.warning("History fetch from %s failed: %s", self._mac, exc)
+            finally:
+                session.ack_time_reports = self._read_history
+                self._reset_idle_timer()
+        _LOGGER.info("History fetch from %s: %d event(s)", self._mac, received)
+        return received
 
     def _build_unlock_payload(self, action_unlock: bool) -> bytes:
         """Build unlock/lock DP RAW payload.
