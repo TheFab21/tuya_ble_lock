@@ -32,6 +32,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             for key, name, labels, enabled in NEDIS_SENSORS:
                 entities.append(NedisStatusSensor(coordinator, entry, key, name, labels, enabled))
             entities.append(NedisLastOpenedSensor(coordinator, entry))
+            entities.append(NedisLastUnlockSensor(coordinator, entry))
             continue  # Do not expose Nedis credentials as sensor states.
         for data_key, name, uid_suffix in _DIAG_KEYS:
             entities.append(TuyaBLEDiagnosticSensor(
@@ -105,16 +106,17 @@ class TuyaBLEDiagnosticSensor(TuyaBLELockEntity, SensorEntity):
 
 
 # (state key, name, value labels, enabled by default)
-# The BTHKB11BK only pushes battery (DP8), volume (DP31) and motor state (DP47);
-# the other DPs were never seen, so their sensors are disabled by default.
+# The BTHKB11BK pushes battery (DP8), volume (DP31), motor state (DP47) and
+# timestamped unlock events (DP13 code, DP19 Bluetooth). The other DPs were
+# never seen, so their sensors are disabled by default.
 NEDIS_SENSORS = [
     ("motor_state", "Motor state (raw)", {False: "false", True: "true"}, True),
     ("door_state", "Door state", {0: "unknown", 1: "open", 2: "closed"}, False),
     ("rtc_state", "RTC state", {False: "false", True: "true"}, False),
     ("alarm", "Last alarm", dict(enumerate(["wrong_finger", "wrong_password", "wrong_card", "wrong_face", "tongue_bad", "too_hot", "unclosed_time", "tongue_not_out", "pry", "key_in", "low_battery", "power_off", "shock", "defense"])), True),
-    ("password_event", "Last password event", None, False),
+    ("password_event", "Last password event", None, True),
     ("dynamic_event", "Last dynamic password event", None, False),
-    ("ble_event", "Last Bluetooth event", None, False),
+    ("ble_event", "Last Bluetooth event", None, True),
     ("remote_event", "Last remote event", None, False),
 ]
 
@@ -173,3 +175,60 @@ class NedisLastOpenedSensor(TuyaBLELockEntity, SensorEntity, RestoreEntity):
     @property
     def native_value(self):
         return self.coordinator.last_opened
+
+
+UNLOCK_METHOD_LABELS = {
+    "code": "Code",
+    "temporary_code": "Temporary code",
+    "dynamic_code": "Dynamic code",
+    "bluetooth": "Bluetooth",
+    "remote": "Remote",
+    "alarm": "Alarm",
+}
+
+
+class NedisLastUnlockSensor(TuyaBLELockEntity, SensorEntity, RestoreEntity):
+    """Last unlock event reported by the lock: method, code and real time."""
+
+    _attr_name = "Last unlock"
+    _attr_icon = "mdi:account-key"
+
+    def __init__(self, coordinator, entry):
+        super().__init__(coordinator, entry)
+        self._restored_state = None
+        self._restored_attrs: dict = {}
+
+    @property
+    def unique_id(self):
+        return f"{self._mac}_last_unlock"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last and last.state not in ("unknown", "unavailable"):
+            self._restored_state = last.state
+            self._restored_attrs = {
+                k: last.attributes.get(k) for k in ("method", "code", "hw_id", "time")
+            }
+
+    @property
+    def native_value(self):
+        event = self.coordinator.last_event
+        if event is None:
+            return self._restored_state
+        label = UNLOCK_METHOD_LABELS.get(event["method"], event["method"])
+        if event["method"] in ("code", "temporary_code"):
+            label = f"{label} {event['name'] or '#' + str(event['value'])}"
+        return label
+
+    @property
+    def extra_state_attributes(self):
+        event = self.coordinator.last_event
+        if event is None:
+            return self._restored_attrs
+        return {
+            "method": event["method"],
+            "code": event["name"],
+            "hw_id": event["value"],
+            "time": event["time"],
+        }

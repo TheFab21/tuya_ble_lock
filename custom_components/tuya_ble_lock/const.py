@@ -18,6 +18,7 @@ CMD_DEVICE_STATUS  = 0x0003
 CMD_TIME_V1        = 0x8011
 CMD_TIME_V2        = 0x8012
 CMD_RECV_DP        = 0x8001
+CMD_RECV_DP_TIME   = 0x8003  # DP report with timestamp (lock events)
 CMD_DP_REPORT_V4   = 0x8006
 
 # Security flags

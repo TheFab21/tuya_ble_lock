@@ -277,6 +277,27 @@ def parse_dp_report_v3(data: bytes) -> list[dict]:
     return dps
 
 
+def parse_dp_report_time(data: bytes) -> tuple[int | None, list[dict]]:
+    """Parse a timestamped DP report (0x8003).
+
+    ``time_type(1)`` then the time: ``0x01`` = 4-byte Unix seconds (big
+    endian), ``0x00`` = 13-byte ASCII milliseconds; then V3 DPs.
+    Example from a Nedis key box: ``01 6b0b4a47 13 02 04 00000001``
+    (DP19 Bluetooth unlock by user 1 at 2026-11-28 21:40:23 UTC).
+    """
+    if not data:
+        return None, []
+    if data[0] == 0x01 and len(data) >= 5:
+        return int.from_bytes(data[1:5], "big"), parse_dp_report_v3(data[5:])
+    if data[0] == 0x00 and len(data) >= 14:
+        try:
+            ts = int(data[1:14].decode("ascii")) // 1000
+        except ValueError:
+            ts = None
+        return ts, parse_dp_report_v3(data[14:])
+    return None, []
+
+
 def build_v4_dp(dp_id: int, dp_type: int, value: bytes) -> bytes:
     """Build V4 DP write payload: [version(1)][reserved(4)][dp_id(1)][type(1)][len(2)][value]."""
     header = b"\x00\x00\x00\x00\x00"

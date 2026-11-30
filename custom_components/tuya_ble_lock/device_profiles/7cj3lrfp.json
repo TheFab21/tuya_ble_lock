@@ -92,6 +92,10 @@
     "62": {
       "key": "remote_event",
       "parse": "int"
+    },
+    "55": {
+      "key": "temp_event",
+      "parse": "int"
     }
   },
   "protocol_version": 3
