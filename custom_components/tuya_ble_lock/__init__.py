@@ -52,6 +52,8 @@ def _platforms_for_devices(profiles: dict[str, dict]) -> list[Platform]:
             platforms.add(Platform.SELECT)
         if "auto_lock_time_number" in entities:
             platforms.add(Platform.NUMBER)
+        if profile.get("product_id") == "7cj3lrfp":
+            platforms.add(Platform.EVENT)
     return list(platforms)
 
 

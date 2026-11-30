@@ -97,6 +97,27 @@ action:
       message: "Coffre ouvert avec {{ trigger.event.data.name or ('code #' ~ trigger.event.data.value) }} à {{ trigger.event.data.time }}"
 ```
 
+### Journal des ouvertures
+
+- Entité **Lock activity** (type événement) : chaque ouverture ou alarme y est enregistrée
+  (type `code`, `bluetooth`, `temporary_code`…, avec le code et l'heure) et apparaît dans
+  l'historique et le journal de bord de Home Assistant.
+- Capteur **Lock log** : les 50 derniers événements (plus récent en premier) dans l'attribut
+  `events`, conservés après redémarrage.
+
+Carte Markdown pour le tableau de bord (adapter le nom de l'entité) :
+
+```yaml
+type: markdown
+title: Journal du coffre
+content: >
+  {% for e in state_attr('sensor.bluetooth_keybox_bthkb11bk_lock_log', 'events') or [] %}
+  - **{{ as_timestamp(e.time) | timestamp_custom('%d/%m %H:%M') }}** — {{ e.label }}
+  {% else %}
+  Aucun événement
+  {% endfor %}
+```
+
 ### Historique du coffre (option « Read lock history »)
 
 Comme le firmware de référence des serrures Tuya (`tuya_ble_lock_sdk`), le coffre **garde chaque
