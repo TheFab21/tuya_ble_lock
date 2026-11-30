@@ -19,6 +19,7 @@ from bleak import BleakClient
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from . import ble_protocol
 from .ble_protocol import parse_dp_report, parse_dp_report_v3, parse_frames
@@ -42,6 +43,13 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def tz_hundredths(offset) -> int:
+    """UTC offset as Tuya expects it: hundredths of an hour (UTC+1 -> 100)."""
+    if offset is None:
+        return 0
+    return int(offset.total_seconds() / 36)
 
 
 class DeviceAlreadyBoundError(Exception):
@@ -226,16 +234,20 @@ class TuyaBLELockSession:
         """Respond to device time sync requests."""
         for f in frames:
             cmd = f["cmd"]
+            if cmd not in (CMD_TIME_V1, CMD_TIME_V2):
+                continue
+            # Use the time zone configured in Home Assistant (with DST), not the
+            # process time zone, which is often UTC in containers.
+            now = dt_util.now()
+            tz = tz_hundredths(now.utcoffset())
             if cmd == CMD_TIME_V1:
-                ts = str(int(time.time() * 1000)).encode()
-                tz = struct.pack(">h", -int(time.timezone / 36))
-                await self._send_encrypted(cmd, ts + tz, SEC_SESSION_KEY, ack_sn=f["sn"])
-            elif cmd == CMD_TIME_V2:
-                t = time.localtime()
-                tz = -int(time.timezone / 36)
-                td = struct.pack(">BBBBBBBh", t.tm_year % 100, t.tm_mon, t.tm_mday,
-                                 t.tm_hour, t.tm_min, t.tm_sec, t.tm_wday, tz)
-                await self._send_encrypted(cmd, td, SEC_SESSION_KEY, ack_sn=f["sn"])
+                ts = str(int(now.timestamp() * 1000)).encode()
+                payload = ts + struct.pack(">h", tz)
+            else:
+                payload = struct.pack(">BBBBBBBh", now.year % 100, now.month, now.day,
+                                      now.hour, now.minute, now.second, now.weekday(), tz)
+            _LOGGER.debug("Time sync (cmd=0x%04x): %s, tz=%+d", cmd, now.isoformat(), tz)
+            await self._send_encrypted(cmd, payload, SEC_SESSION_KEY, ack_sn=f["sn"])
 
     async def _collect(self, timeout: float = 3.0) -> list[dict]:
         """Collect unsolicited reports (DP reports, time requests).
