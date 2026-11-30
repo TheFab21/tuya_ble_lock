@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from . import nedis_unlock
 from .const import (
@@ -74,6 +75,9 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
         # Listen for HA shutdown to cancel background tasks
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._on_ha_stop)
 
+        # Last time the latch was released (DP47 motor state -> true).
+        self.last_opened = None
+
         # Build state dict from profile's state_map
         self.state: dict[str, Any] = {}
         for dp_str, mapping in profile.get("state_map", {}).items():
@@ -122,6 +126,8 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
             if not key or key == "_ignore" or parse_type == "ignore":
                 continue
             new_val = parse_dp_value(dp["raw"], parse_type)
+            if key == "motor_state" and new_val is True and self.state.get(key) is not True:
+                self.last_opened = dt_util.utcnow()
             if self.state.get(key) != new_val:
                 self.state[key] = new_val
                 changed = True
