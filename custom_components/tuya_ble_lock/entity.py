@@ -37,7 +37,13 @@ class TuyaBLELockEntity(CoordinatorEntity):
         hub_identifier = (DOMAIN, self._entry.entry_id)
         if _SUPPORTS_VIA_DEVICE_ID:
             # Recent Home Assistant: link by registry id (via_device is deprecated).
-            hub = dr.async_get(self.hass).async_get_device(identifiers={hub_identifier})
+            registry = dr.async_get(self.hass)
+            if hasattr(registry, "async_get_device_by_identifier"):
+                hub = registry.async_get_device_by_identifier(
+                    hub_identifier, self._entry.entry_id
+                )
+            else:
+                hub = registry.async_get_device(identifiers={hub_identifier})
             if hub is not None:
                 kwargs["via_device_id"] = hub.id
         else:
