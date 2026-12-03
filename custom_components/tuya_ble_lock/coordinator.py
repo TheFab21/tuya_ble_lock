@@ -9,7 +9,7 @@ import random
 import struct
 import time
 from datetime import timedelta
-from typing import Any
+from typing import Any, Callable
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant, callback
@@ -31,6 +31,8 @@ from .const import (
 from .device_profiles import parse_dp_value
 
 _LOGGER = logging.getLogger(__name__)
+
+EVENT_LOG_SIZE = 50
 
 # DPs the lock reports with a timestamp (0x8003) when something happens.
 EVENT_DPS = {
@@ -93,6 +95,9 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
         # Last timestamped event reported by the lock (unlock method, code...).
         self.last_event: dict | None = None
         self._seen_events: deque = deque(maxlen=200)
+        # Recent lock events (oldest first) and entities listening for new ones.
+        self.event_log: deque = deque(maxlen=EVENT_LOG_SIZE)
+        self._event_listeners: list = []
         # Read the lock's stored history (DP69) and acknowledge events.
         self._read_history = False
         self._history_task: asyncio.Task | None = None
@@ -189,9 +194,24 @@ class TuyaBLELockCoordinator(DataUpdateCoordinator):
         # History is replayed oldest first: keep the most recent as last_event.
         if self.last_event is None or event["time"] >= self.last_event["time"]:
             self.last_event = event
+        self.event_log.append(event)
+        for listener in list(self._event_listeners):
+            listener(event)
         self.hass.bus.async_fire(
             f"{DOMAIN}_event", {"mac": self._mac, "device_name": self._device_name, **event},
         )
+
+    @callback
+    def async_add_event_listener(self, listener) -> Callable[[], None]:
+        """Call ``listener(event)`` for each new lock event; returns an unsubscribe."""
+        self._event_listeners.append(listener)
+
+        @callback
+        def _remove() -> None:
+            if listener in self._event_listeners:
+                self._event_listeners.remove(listener)
+
+        return _remove
 
     # ---------- DP71 ble_unlock_check (Nedis) ----------
 

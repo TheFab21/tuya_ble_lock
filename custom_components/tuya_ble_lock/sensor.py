@@ -33,6 +33,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 entities.append(NedisStatusSensor(coordinator, entry, key, name, labels, enabled))
             entities.append(NedisLastOpenedSensor(coordinator, entry))
             entities.append(NedisLastUnlockSensor(coordinator, entry))
+            entities.append(NedisLockLogSensor(coordinator, entry))
             continue  # Do not expose Nedis credentials as sensor states.
         for data_key, name, uid_suffix in _DIAG_KEYS:
             entities.append(TuyaBLEDiagnosticSensor(
@@ -232,3 +233,59 @@ class NedisLastUnlockSensor(TuyaBLELockEntity, SensorEntity, RestoreEntity):
             "hw_id": event["value"],
             "time": event["time"],
         }
+
+
+class NedisLockLogSensor(TuyaBLELockEntity, SensorEntity, RestoreEntity):
+    """Journal of the most recent lock events (newest first) in ``events``."""
+
+    _attr_name = "Lock log"
+    _attr_icon = "mdi:format-list-bulleted"
+    _unrecorded_attributes = frozenset({"events"})
+
+    @property
+    def unique_id(self):
+        return f"{self._mac}_lock_log"
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if not self.coordinator.event_log:
+            last = await self.async_get_last_state()
+            events = (last.attributes.get("events") if last else None) or []
+            for event in reversed(events):  # stored newest first
+                if isinstance(event, dict) and "time" in event and "method" in event:
+                    self.coordinator.event_log.append({
+                        "time": event["time"],
+                        "method": event["method"],
+                        "name": event.get("code"),
+                        "value": event.get("hw_id"),
+                    })
+
+    def _entries(self) -> list[dict]:
+        return [
+            {
+                "time": e["time"],
+                "method": e["method"],
+                "label": _event_label(e),
+                "code": e.get("name"),
+                "hw_id": e.get("value"),
+            }
+            for e in sorted(self.coordinator.event_log, key=lambda e: e["time"], reverse=True)
+        ]
+
+    @property
+    def native_value(self):
+        entries = self._entries()
+        if not entries:
+            return None
+        return entries[0]["label"]
+
+    @property
+    def extra_state_attributes(self):
+        return {"events": self._entries()}
+
+
+def _event_label(event: dict) -> str:
+    label = UNLOCK_METHOD_LABELS.get(event["method"], event["method"])
+    if event["method"] in ("code", "temporary_code"):
+        label = f"{label} {event.get('name') or '#' + str(event.get('value'))}"
+    return label
