@@ -565,7 +565,7 @@ class TuyaBLELockSession:
             _LOGGER.warning("NEDIS V2: missing DEVICE_INFO or device not bound; stopping")
             return False
         self._keys[15] = hashlib.md5(material + info["data"][6:12]).digest()
-        _LOGGER.info("NEDIS V2: DEVICE_INFO verified; authenticating existing binding")
+        _LOGGER.debug("NEDIS V2: DEVICE_INFO verified; authenticating existing binding")
         # Existing credentials only: never generate a new binding.
         uuid = self._device_uuid.encode("ascii")
         if len(uuid) != 16 or not self._virtual_id.rstrip(b"\x00"):
@@ -576,7 +576,7 @@ class TuyaBLELockSession:
         pair = await self._nedis_wait(CMD_PAIR, 15, 5.0)
         replies = parse_frames(self._keys, list(self._notif_buf))
         for reply in replies:
-            _LOGGER.warning(
+            _LOGGER.debug(
                 "NEDIS V2 RX: cmd=0x%04x sec=%d sn=%d ack=%d len=%d pair_result=%s",
                 reply["cmd"], reply["sec_flag"], reply["sn"], reply["ack_sn"],
                 len(reply["data"]),
@@ -591,12 +591,12 @@ class TuyaBLELockSession:
             if not any(f["sec_flag"] == 15 and f["cmd"] in (CMD_TIME_V1, CMD_TIME_V2) for f in replies):
                 _LOGGER.warning("NEDIS V2: reconnect result 02 without time request; stopping")
                 return False
-            _LOGGER.info("NEDIS V2: reconnect result 02 with authenticated time request; testing status")
+            _LOGGER.debug("NEDIS V2: reconnect result 02 with authenticated time request")
         frames = parse_frames(self._keys, list(self._notif_buf))
         self._notif_buf.clear()
         await self._handle_time_requests(frames)
         self._dispatch_dp_reports(frames)
-        _LOGGER.info("NEDIS V2: session ready for read-only status test (security 15)")
+        _LOGGER.debug("NEDIS V2: session ready (security 15)")
         return True
 
     async def async_disconnect(self) -> None:
