@@ -172,6 +172,13 @@ Voir `custom_components/tuya_ble_lock/services.yaml` (empreintes et badges pour 
 
 - Home Assistant 2024.6 ou plus récent, avec Bluetooth (adaptateur local ou proxy ESPHome).
 
+## Publier une version
+
+Augmenter `version` dans `custom_components/tuya_ble_lock/manifest.json` et fusionner dans `main` :
+le workflow **Release** publie automatiquement la release `vX.Y.Z` avec `tuya_ble_lock.zip`
+(rien n'est fait si cette release existe déjà). Il peut aussi être lancé à la main
+(Actions → Release → Run workflow) ou par le push d'un tag `vX.Y.Z`.
+
 ## Licence
 
 MIT – voir [LICENSE](LICENSE).

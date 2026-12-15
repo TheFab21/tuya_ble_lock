@@ -1,7 +1,16 @@
 name: Release
 
+# A release vX.Y.Z (with tuya_ble_lock.zip) is published:
+# - automatically when a new manifest version reaches main (e.g. a merged PR),
+# - when a vX.Y.Z tag is pushed,
+# - on demand (Actions > Release > Run workflow),
+# and the zip is attached to releases created by hand.
+
 on:
   push:
+    branches: [main]
+    paths:
+      - custom_components/tuya_ble_lock/manifest.json
     tags:
       - "v*"
   release:
@@ -10,6 +19,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -20,9 +33,11 @@ jobs:
 
       - name: Resolve tag
         if: github.event_name != 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(python3 -c "import json;print(json.load(open('custom_components/tuya_ble_lock/manifest.json'))['version'])")
-          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             tag="$GITHUB_REF_NAME"
             if [ "v$version" != "$tag" ]; then
               echo "manifest version v$version does not match tag $tag"
@@ -31,19 +46,24 @@ jobs:
           else
             tag="v$version"
           fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists, nothing to publish."
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
       - name: Build zip
+        if: env.SKIP != '1'
         run: |
           cd custom_components/tuya_ble_lock
           zip -r "$GITHUB_WORKSPACE/tuya_ble_lock.zip" . -x "__pycache__/*"
 
       - name: Create release
-        if: github.event_name != 'release'
+        if: github.event_name != 'release' && env.SKIP != '1'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # On manual runs the tag (from the manifest version) is created on the current commit.
+          # The tag (from the manifest version) is created on this commit if missing.
           gh release create "$TAG" tuya_ble_lock.zip \
             --title "$TAG" --generate-notes --target "$GITHUB_SHA"
 
